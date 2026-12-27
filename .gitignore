@@ -1,0 +1,46 @@
+# Python caches and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local environments and settings
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+.tact-deps/
+.tact-smoke/
+.tact-reference/
+.tact-assets/
+/data/
+/models/
+/runs/
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+._*
+Thumbs.db
+
+# Private workspace notes, training checkpoints and local exports
+.workbuddy-ai/
+*.pth
+*.pt
+*.ckpt
+*.log
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
