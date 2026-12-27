@@ -26,10 +26,11 @@ class OPTIC_dataset(data.Dataset):
         return self.len
 
     def __getitem__(self, item):
-        if self.label_list[item].endswith('tif'):
-            self.label_list[item] = self.label_list[item].replace('.tif', '-{}.tif'.format(1))
+        label_path = self.label_list[item]
+        if label_path.endswith('.tif'):
+            label_path = label_path.removesuffix('.tif') + '-1.tif'
         img_file = os.path.join(self.root, self.img_list[item])
-        label_file = os.path.join(self.root, self.label_list[item])
+        label_file = os.path.join(self.root, label_path)
         img = Image.open(img_file)
         label = Image.open(label_file).convert('L')
 

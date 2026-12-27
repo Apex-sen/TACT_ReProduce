@@ -5,6 +5,14 @@ import traceback
 import torch.nn as nn
 import numpy as np
 
+# Allow direct execution of <benchmark>/train_source.py as well as reproduce.py.
+_project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _project_root not in sys.path:
+    sys.path.append(_project_root)
+from training_state import (atomic_torch_save, capture_rng_state, load_training_state, restore_rng_state,
+                            resume_training, save_epoch_state, save_training_state, set_seed,
+                            sha256_file, training_signature)
+
 
 def seed_torch(seed):
     # random.seed(seed)
@@ -35,7 +43,7 @@ class Logger(object):
     def kill(self, ttype, tvalue, ttraceback):
         for trace in traceback.format_exception(ttype, tvalue, ttraceback):
             print(trace)
-        os.remove(self.filename)
+        self.log.flush()  # Keep the traceback for interrupted cluster jobs.
 
     def flush(self):
         pass
@@ -127,4 +135,3 @@ class EpochLR(torch.optim.lr_scheduler._LRScheduler):
 
     def get_lr(self):
         return [self.lr * pow((1. - self.last_epoch / self.epochs), self.gamma)]
-

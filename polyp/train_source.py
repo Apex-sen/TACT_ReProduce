@@ -46,6 +46,12 @@ class TrainSource:
                                               num_workers=config.num_workers)
         self.image_size = config.image_size
 
+        # Resumable training state
+        self.resume = config.resume
+        self.state_every = config.state_every
+        self.state_path = os.path.join(self.model_path, 'training_state.pt')
+        self.signature = training_signature(config, source_train_csv, 'polyp')
+
         # Model
         self.backbone = config.backbone
         self.in_ch = config.in_ch
@@ -119,17 +125,15 @@ class TrainSource:
         print("The number of total parameters: {}".format(num_params))
 
     def run(self):
-        metrics_test = [[], [], []]
         metric_dict = ['Dice', 'Enhanced_Align', 'Structure_Measure']
-        best_loss, best_epoch = np.inf, 0
-        losses = [] # loss_meter = meter.AverageValueMeter()
-
-        for epoch in range(self.num_epochs):
+        start_epoch, best_loss, best_epoch = resume_training(self)
+        for epoch in range(start_epoch, self.num_epochs):
+            metrics_test = [[] for _ in metric_dict]
+            losses = []
             self.model.train()
             print("Epoch:{}/{}".format(epoch + 1, self.num_epochs))
             print("Source Pretraining...")
             print("Learning rate: " + str(self.optimizer.param_groups[0]["lr"]))
-            losses.clear() # loss_meter.reset()
 
             for batch, data in enumerate(self.source_train_loader):
                 x, y = data['data'], data['mask']
@@ -153,7 +157,9 @@ class TrainSource:
 
             if self.scheduler is not None:
                 self.scheduler.step()
-            epoch_loss = np.mean(losses)
+            epoch_loss = float(np.mean(losses))
+            if not np.isfinite(epoch_loss):
+                raise ValueError(f'Non-finite training loss at epoch {epoch + 1}')
             print(f"Train ———— Total Loss:{epoch_loss:.8f}") # print("Train ———— Total Loss:{:.8f}".format(loss_meter.value()[0]))
             metrics_y = np.mean(metrics_test, axis=1)
             print_test_metric = {}
@@ -166,9 +172,11 @@ class TrainSource:
             if best_loss > epoch_loss: # loss_meter.value()[0]:
                 best_loss = epoch_loss # loss_meter.value()[0]
                 best_epoch = (epoch + 1)
-                torch.save(self.model.state_dict(), self.model_path + '/' + 'pretrain-Res_Unet.pth')
+                atomic_torch_save(self.model.state_dict(), os.path.join(self.model_path, 'pretrain-Res_Unet.pth'))
 
-        torch.save(self.model.state_dict(), self.model_path + '/' + 'last-Res_Unet.pth')
+            save_epoch_state(self, epoch + 1, best_loss, best_epoch)
+
+        atomic_torch_save(self.model.state_dict(), os.path.join(self.model_path, 'last-Res_Unet.pth'))
         print('The best total loss:{} epoch:{}'.format(best_loss, best_epoch))
 
 
@@ -204,9 +212,9 @@ if __name__ == '__main__':
     parser.add_argument('--lossmap', type=str, default=['dice', 'bce'])
 
     # Path
-    parser.add_argument('--path_save_log', type=str, default='/root/autodl-tmp/save/logs/polyp/')
-    parser.add_argument('--path_save_model', type=str, default='/root/autodl-tmp/save/models/polyp/')
-    parser.add_argument('--dataset_root', type=str, default='/root/autodl-tmp/dataset/polyp')
+    parser.add_argument('--path_save_log', type=str, default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'runs', 'polyp'))
+    parser.add_argument('--path_save_model', type=str, default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'models', 'polyp'))
+    parser.add_argument('--dataset_root', type=str, default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'polyp'))
 
     # log
     parser.add_argument('--log_name', type=str, default='train_Source')
@@ -215,7 +223,21 @@ if __name__ == '__main__':
     # Cuda (default: the first available device)
     parser.add_argument('--device', type=str, default='cuda:0')
 
+    # Reproducibility and resumable training
+    parser.add_argument('--seed', type=int, default=None,
+                        help='Seed Python, NumPy and PyTorch RNGs (default: leave unseeded)')
+    parser.add_argument('--resume', action='store_true',
+                        help='Save epoch-level training state and resume from it when present')
+    parser.add_argument('--state-every', type=int, default=1,
+                        help='Epoch interval for saving the resumable training state')
+
     config = parser.parse_args()
+    if config.state_every < 1:
+        parser.error('--state-every must be positive')
+    if config.seed is not None:
+        if not 0 <= config.seed < 2**32:
+            parser.error('--seed must be in [0, 2**32)')
+        set_seed(config.seed)
 
     TS = TrainSource(config)
     TS.run()

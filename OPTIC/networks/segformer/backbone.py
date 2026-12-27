@@ -1,3 +1,4 @@
+import os
 # ---------------------------------------------------------------
 # Copyright (c) 2021, NVIDIA Corporation. All rights reserved.
 #
@@ -491,7 +492,12 @@ class mit_b0(MixVisionTransformer):
             drop_rate=0.0, drop_path_rate=0.1)
         if pretrained:
             print("Load backbone weights")
-            self.load_state_dict(torch.load("/root/autodl-tmp/save/models/pretrained/segformer_b0_backbone_weights.pth"), strict=False)
+            pretrained_root = os.environ.get('TACT_PRETRAINED_ROOT', os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
+                'models', 'pretrained'
+            ))
+            weights = os.path.join(pretrained_root, 'segformer_b0_backbone_weights.pth')
+            self.load_state_dict(torch.load(weights, map_location='cpu', weights_only=True), strict=False)
 
 class mit_b1(MixVisionTransformer):
     def __init__(self, pretrained = False):

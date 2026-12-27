@@ -5,7 +5,9 @@ import os
 import torch.utils.model_zoo as model_zoo
 
 
-hub_dir = '/root/autodl-tmp/save/models/pretrained'
+hub_dir = os.environ.get('TACT_PRETRAINED_ROOT', os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'models', 'pretrained'
+))
 # hub_dir = torch.hub.get_dir()
 model_dir = hub_dir
 # model_dir = os.path.join(hub_dir, 'checkpoints')
@@ -184,7 +186,7 @@ def resnet18(pretrained=False, **kwargs):
     """
     model = ResNet(BasicBlock, [2, 2, 2, 2], **kwargs)
     if pretrained:
-        model.load_state_dict(torch.load(os.path.join(model_dir, 'resnet18-5c106cde.pth')), strict=False)
+        model.load_state_dict(torch.load(os.path.join(model_dir, 'resnet18-5c106cde.pth'), map_location='cpu', weights_only=True), strict=False)
     return model
 
 
@@ -196,7 +198,11 @@ def resnet34(pretrained=False, **kwargs):
     """
     model = ResNet(BasicBlock, [3, 4, 6, 3], **kwargs)
     if pretrained:
-        model.load_state_dict(torch.load(os.path.join(model_dir, 'resnet34-333f7ec4.pth')), strict=False)
+        from training_state import load_initial_weights
+        weights = load_initial_weights(os.path.join(model_dir, 'resnet34-333f7ec4.pth'))
+        missing, _ = model.load_state_dict(weights, strict=False)
+        if any(not key.endswith('num_batches_tracked') for key in missing):
+            raise ValueError(f'Incomplete ResNet-34 initialization: {missing[:5]}')
     return model
 
 
@@ -208,7 +214,7 @@ def resnet50(pretrained=False, **kwargs):
     """
     model = ResNet(Bottleneck, [3, 4, 6, 3], **kwargs)
     if pretrained:
-        model.load_state_dict(torch.load(os.path.join(model_dir, 'resnet50-19c8e357.pth')), strict=False)
+        model.load_state_dict(torch.load(os.path.join(model_dir, 'resnet50-19c8e357.pth'), map_location='cpu', weights_only=True), strict=False)
     return model
 
 
