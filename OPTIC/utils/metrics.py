@@ -457,12 +457,14 @@ def dice_metric(pred, label):
     return disc_dices, cup_dices
 
 
-def calculate_metrics(test, reference):
+def calculate_metrics(test, reference, *, return_coverage=False):
     test, reference = data_process(pred=test, label=reference, threshold=0.5)
     disc_dice, cup_dice = dice_metric(test, reference)
     disc_dis, cup_dis = asd_compute(test, reference)
-    # disc_dis, cup_dis = hd_compute(test, reference)
-    return [disc_dice, disc_dis, cup_dice, cup_dis]
+    metrics = [disc_dice, disc_dis, cup_dice, cup_dis]
+    if return_coverage:
+        return metrics, 100 * test.mean(axis=(-2, -1)), 100 * reference.mean(axis=(-2, -1))
+    return metrics
 
 
 ALL_METRICS = {

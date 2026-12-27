@@ -13,7 +13,7 @@ from dataloaders.convert_csv_to_list import convert_labeled_list
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from reproduction_metrics import load_target_stream, write_metrics
-
+from OPTIC.adaptation_baselines import add_binary_adapter_arguments, build_binary_adapter, configure_binary_adapter
 from utils.utils import save_code
 
 
@@ -64,10 +64,13 @@ class SourceOnly:
 
         # Initialize the pre-trained model and optimizer
         self.build_model()
+        self.adapter = build_binary_adapter(config, self.model)
 
         # Print Information
         for arg, value in vars(config).items():
             print(f"{arg}: {value}")
+        if self.adapter is not None:
+            print('Effective adaptation LR:', self.adapter.optimizer.param_groups[0]['lr'])
         print('***' * 20)
 
     def build_model(self):
@@ -93,9 +96,12 @@ class SourceOnly:
             x, y = Variable(x).to(self.device), Variable(y).to(self.device)
 
             # Inference
-            self.model.eval()
-            with torch.no_grad():
-                seg_output = self.model(x)[0].sigmoid()
+            if self.adapter is None:
+                self.model.eval()
+                with torch.no_grad():
+                    seg_output = self.model(x)[0].sigmoid()
+            else:
+                seg_output = self.adapter(x)
 
             metrics = calculate_metrics(seg_output.detach().cpu(), y.detach().cpu())
             for i in range(len(metrics)):
@@ -147,13 +153,10 @@ if __name__ == '__main__':
     
     # Cuda (default: the first available device)
     parser.add_argument('--device', type=str, default='cuda:0')
-    parser.add_argument('--seed', type=int, default=0)
-    parser.add_argument('--cpu-threads', type=int, default=1)
+    add_binary_adapter_arguments(parser)
 
     config = parser.parse_args()
-    if config.cpu_threads < 1:
-        parser.error('--cpu-threads must be positive')
-    torch.set_num_threads(config.cpu_threads)
+    configure_binary_adapter(parser, config)
     set_seed(config.seed)
 
     domains = ["BIDMC", "BMC", "HK", "I2CVB", "RUNMC", "UCL"]
